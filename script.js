@@ -50,10 +50,10 @@ const CONFIG = {
         fog: 5, hatch: 6, hocus: 9, assistant: 7,        // Фокусник
         openbook: 2, prediction: 5, charlatan: 2, unlucky: 4, badomen: 2,   // Гадалка
         assemble: 3, charger: 7, turret: 5, reprogram: 4,  // Инженер (сборка робота: 3 + надбавки за выбранные улучшения)
-        charm: 6, pact: 9         // Принцесса
+        charm: 6, pact: 9, romeo: 9, letter: 7         // Принцесса
     },
     startCooldown: 3,        // с какой перезарядкой стартуют все способности в начале партии
-    charmPct: 33, stockholmPct: 10, charmFull: 99,      // Принцесса: очарование от способности, от шаха, и с какого процента можно перевести фигуру на свою сторону
+    charmPct: 33, stockholmPct: 10, charmFull: 99, letterPct: 15,      // Принцесса: очарование от способности, от шаха, и с какого процента можно перевести фигуру на свою сторону
     scaredPawnTurns: 3,      // сколько ходов своей стороны пешка остаётся напуганной (если не сходит раньше)
     timePassiveCostsTurn: false,   // true: пассивка Повелителя времени тратит ход
     predTurns: 3,            // Гадалка: за сколько своих ходов должна сходить фигура с предсказанием, иначе (если оно настоящее) умрёт
@@ -532,7 +532,9 @@ HEROES.fortune = { icon: '👁️', name: 'Гадалка', tag: 'Предска
 PASSIVES.stockholm = { icon: '💞', name: 'Стокгольмский синдром', desc: 'Вражеская фигура, давшая шах вашему королю, получает +' + CONFIG.stockholmPct + '% очарования. Когда у фигуры врага ' + CONFIG.charmFull + '–100% очарования, можно потратить ход и перевести её на свою сторону: нажмите на неё дважды (под шахом нельзя).' };
 ABILITIES.charm = { icon: '💘', name: 'Очарование', free: true, desc: 'Очаровывает вражескую фигуру (не короля) на ' + CONFIG.charmPct + '%. Ход не тратится.' };
 ABILITIES.pact = { icon: '🕊️', name: 'Мирный пакт', free: true, desc: 'Перемирие на 1–3 хода на ваш выбор: пока оно идёт, никто не может рубить фигуры и ставить шах. Длится ваш ход и ход врага, после хода врага кончается. Ход не тратится, под шахом нельзя.' };
-HEROES.princess = { icon: '👸', name: 'Принцесса', tag: 'Очарование и перемирие', passive: 'stockholm', abilities: ['charm', 'pact'], closed: true };      // closed: пока закрыта, чтобы открыть, уберите closed: true
+ABILITIES.romeo = { icon: '🌹', name: 'Ромео и Джульетта', free: true, desc: 'Свяжите узами свою фигуру и вражескую (не королей). Когда одна из связанных фигур ходит, другая получает бесплатный дополнительный ход, и сделать его обязательно. Дополнительный ход не запускает ход у других связанных фигур, и этой фигурой больше нельзя ходить на этом ходу. Уже связанную фигуру можно связать с другой. Ход не тратится.' };
+ABILITIES.letter = { icon: '💌', name: 'Любовное послание', free: true, desc: 'Вражеская фигура (не король) получает письмо: за каждый ход, который она пропустила, очарование +' + CONFIG.letterPct + '%. Когда фигура сходит, письмо пропадает. Ход не тратится.' };
+HEROES.princess = { icon: '👸', name: 'Принцесса', tag: 'Очарование и перемирие', passive: 'stockholm', abilities: ['charm', 'pact', 'romeo', 'letter'] };
 // В зеркале Мага настоящая и фальшивая версии выглядят одинаково: название со знаком вопроса и описание настоящей
 // чёрный кот есть не на всех устройствах: если не нарисуется одним значком, берём зеркало
 (function () {
@@ -550,7 +552,7 @@ const mirrorName = k => (FORTUNE_KEYS.includes(k) ? ABILITIES[mirrorShown(k)].na
 // Способности, у которых выбор идёт в два шага: сначала фигура, потом клетка
 const ACTIVE_PASSIVES = ['aim', 'teleport', 'timeslow', 'openbook'];
 const NO_TARGET = ['zawarudo', 'misclick', 'pact'];   // способности без выбора цели: срабатывают сразу по кнопке   // пассивки, у которых есть кнопка и перезарядка
-const STAGED = ['hocus', 'lie', 'generator', 'illusion', 'frankenstein', 'rescue', 'confusion', 'apocalypse', 'conveyor', 'portals', 'relocate', 'soulmates', 'banana'];
+const STAGED = ['romeo', 'hocus', 'lie', 'generator', 'illusion', 'frankenstein', 'rescue', 'confusion', 'apocalypse', 'conveyor', 'portals', 'relocate', 'soulmates', 'banana'];
 
 const other = c => (c === 'w' ? 'b' : 'w');
 let N = 8;      // размер доски (8 по умолчанию; своя доска из редактора может быть больше)
@@ -1244,7 +1246,10 @@ function pseudoMoves(b, r, c) {
         const open1 = inb(r + d, c) && passable(f1);
         if (open1 && !(ghost && r + d === last)) add(r + d, c, { promo: r + d === last });
         // двойной ход: первая клетка свободна ИЛИ на ней прозрачная для нас фигура (призрачная, на Ритуале)
-        if ((open1 || (f1 && (f1.ghost || passThru(f1, p.c, r + d, c)))) && r === start && inb(r + 2 * d, c) && passable(b[r + 2 * d][c]) && !vineAt(r + d, c) && !wallAt(r + d, c) && !G.portals.some(x => x.r === r + d && x.c === c)) add(r + 2 * d, c, { double: true });
+        const firstOk = (open1 || (f1 && (f1.ghost || passThru(f1, p.c, r + d, c)))) && r === start && !vineAt(r + d, c) && !wallAt(r + d, c);
+        const pex = (firstOk && !f1) ? portalExit(r + d, c) : null;      // портал на первой клетке: двойной ход идёт сквозь него и может закончиться на парном портале (как у ферзя)
+        if (firstOk && !pex && inb(r + 2 * d, c) && passable(b[r + 2 * d][c])) add(r + 2 * d, c, { double: true });
+        else if (pex && pex[0] !== last && passable(b[pex[0]][pex[1]]) && !vineAt(pex[0], pex[1]) && !wallAt(pex[0], pex[1])) add(pex[0], pex[1], { path: [[r + d, c]] });
         [-1, 1].forEach(dc => {
             const tr = r + d, tc = wcol(p, c + dc), wr = tc !== c + dc ? { path: [] } : {};
             if (tr < 0 || tr >= N || tc < 0) return;
@@ -2630,6 +2635,19 @@ function abilityCellsRaw(key, col, t, first) {
             if (!p.ghost && ((p.charm | 0) >= 100 || magicProof(b, r, c, col))) continue;      // уже на 100% или защищена от магии
             cells.push([r, c]);
         }
+    } else if (key === 'letter') {
+        for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+            const p = b[r][c];
+            if (!p || p.c !== enemy || kSafe(p) || p.invis || p.orig) continue;
+            if (!p.ghost && (p.letter || magicProof(b, r, c, col))) continue;      // письмо уже есть или фигура защищена от магии
+            cells.push([r, c]);
+        }
+    } else if (key === 'romeo') {
+        if (!romeoEnemyCells(col).length) return [];
+        for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+            const p = b[r][c];
+            if (p && p.c === col && !kSafe(p) && !p.ghost && !p.invis && !p.orig && romeoEnemyCells(col, [r, c]).length) cells.push([r, c]);
+        }
     } else if (key === 'timeslow') {
         return findKing(b, col) ? [[0, 0]] : [];
     } else if (key === 'prediction' || key === 'charlatan') {
@@ -2697,7 +2715,7 @@ function abilityAvailable(col, k) {
 }
 
 // Способности Шута, не тратящие ход и не спасающие короля (кожура, помидор): для мата и пата не считаются «действием»
-const NOT_AN_ESCAPE = ['banana', 'tomato', 'fog', 'prediction', 'charlatan', 'unlucky', 'badomen', 'charm', 'pact'];
+const NOT_AN_ESCAPE = ['banana', 'tomato', 'fog', 'prediction', 'charlatan', 'unlucky', 'badomen', 'charm', 'pact', 'romeo', 'letter'];
 function hasAnyAction(col) {
     if (col === G.turn && G.forced && G.forced.length) return true;
     if (anyLegalMove(G.board, col)) return true;
@@ -2832,7 +2850,7 @@ function destroyTiles(r, c) {
 
 // Снимок состояния для «Мисклик!»
 function snapshot() {
-    return structuredClone({ ...G, sel: null, moves: [], mode: null, forced: [], pairStep: null, pendingPromo: null, fx: [] });
+    return structuredClone({ ...G, sel: null, moves: [], mode: null, forced: [], pairStep: null, rjStep: null, pendingPromo: null, fx: [] });
 }
 
 // Пересчитать состояние текущего игрока (выбор, обязательные ходы, шах)
@@ -3004,6 +3022,7 @@ function startTurn() {
         G.over = { winner: null, title: 'Ничья', text: 'На доске остались только короли.' };
     }
 
+    if (!G.over) rjBegin(c);      // Ромео и Джульетта: связанные фигуры этой стороны ходят обязательно
     if (!G.over) startPretenseIfNeeded(c);
     HIST.push({ turn: c, state: snapshot() });
     if (HIST.length > 8) HIST.shift();
@@ -3232,6 +3251,15 @@ function jesterCackle() {
 
 function endTurn() {
     const c = G.turn;
+    G.rjStep = null;
+    G.board.forEach((row, r) => row.forEach((q, c2) => {
+        if (!q) return;
+        delete q.rjLock;
+        if (q.letter && q.c === c && !q.ghost && !magicProof(G.board, r, c2, q.letter, true)) {      // Любовное послание: пропущенный ход добавляет очарование
+            q.charm = Math.min(100, (q.charm | 0) + CONFIG.letterPct);
+            addLog('n', `💌 ${pieceSym(q)} ${sqName(r, c2)} пропустила ход: очарование ${q.charm}%`);
+        }
+    }));
     if (G.pact && G.pact.plies > 0) { G.pact.plies--; if (G.pact.plies <= 0) { G.pact = null; addLog('n', '🕊 Перемирие закончилось'); } }      // перемирие считается ходами обеих сторон
     if (!G.done) G.done = { w: 0, b: 0 };
     G.done[c]++;
@@ -3394,7 +3422,7 @@ function tryMove(mv, ctx) {
     if (mv.decoy) { if (!mv.redirect) return; mv = mv.redirect; }   // «сквозь» невидимую фигуру: на деле рубка её (или ход невозможен)
     if (bananaCheckTrap(mv) || hogCheckTrap(mv)) { G.sel = null; G.moves = []; afterTrapReveal(); return; }
     ctx = ctx || (G.bonus ? { bonus: true, zw: G.bonus.kind === 'zw' ? G.bonus.step : 0 } : {});
-    if (!G.bonus && !ctx.pairSecond && !ctx.apo && !ctx.charge) {      // Зарядка: ход заряженного робота бесплатный (обычный ход остаётся), но им нельзя ставить шах
+    if (!G.bonus && !ctx.pairSecond && !ctx.apo && !ctx.charge && !ctx.rj) {      // Зарядка: ход заряженного робота бесплатный (обычный ход остаётся), но им нельзя ставить шах
         const q0 = G.board[mv.fr][mv.fc];
         if (chargeFree(q0, mv.fr, mv.fc) && !engGivesCheck(mv) && !G.board[mv.tr][mv.tc]) ctx = { ...ctx, charge: true, cuid: uidOf(q0), cpiece: q0 };      // рубить и шаховать бесплатным ходом нельзя: такой ход обычный, заряд остаётся
     }
@@ -3443,7 +3471,7 @@ function executeMove(mv, promo, ctx) {
     if (kSafe(p) && !p.ghost && !mv.castle) ghostBlockers(G.board, other(p.c), mv.tr, mv.tc).forEach(([gr, gc]) => vanishGhost(gr, gc, 'король встал под её угрозу'));
     const sawed = wrapsOf(p) && !mv.castle && !mv.possess && crossedEdge(mv);      // фигура Фокусника прошла через край доски
     const wasGhost = !!p.ghost, pair = p.pair;
-    const extra = !!(ctx.bonus || ctx.apo || ctx.pairSecond);
+    const extra = !!(ctx.bonus || ctx.apo || ctx.pairSecond || ctx.rj);
     let skipMate = false;                       // иллюзия короля при рождении не делает хода
 
     // Пассивка Экстрасенса: куда ещё мог уйти король из-под шаха
@@ -3454,6 +3482,8 @@ function executeMove(mv, promo, ctx) {
     }
 
     const res = applyMove(b, mv, promo);
+    if (p.letter) delete p.letter;      // фигура сходила: письмо Принцессы пропадает
+    if (!extra && !ctx.charge && !res.thorn && !res.burned && !p.ghost) rjTrigger(p);      // Ромео и Джульетта: связанные фигуры получат обязательный ход
     if (sawed) { const so = p.orig || p.c; if (G.cd[so]) G.cd[so].sawing = CONFIG.sawingCooldown + 1; }      // +1: уменьшится в начале следующего хода, а блок должен держаться все 3 следующих хода
     if (ctx.restoreC) p.c = ctx.restoreC;                 // Апокалипсис: чужой зомби возвращается к своему цвету
     const own = res.dead.find(d => d !== p && d.c === col && !d.ghost);   // срубленная своя фигура
@@ -3571,6 +3601,19 @@ function executeMove(mv, promo, ctx) {
             continueTurn();
             return;
         }
+        // Ромео и Джульетта: обязательный дополнительный ход связанной фигуры сделан
+        if (ctx.rj) {
+            p.rjLock = true;      // этой фигурой на этом ходу больше ходить нельзя
+            if (G.rjStep) {
+                const me = uidOf(p);
+                G.rjStep.uids = G.rjStep.uids.filter(u => { if (u === me) return false; const f = findByUid(u); return f && f.p.c === col && selectableMoves(f.r, f.c).length; });
+                if (!G.rjStep.uids.length) G.rjStep = null;
+            }
+            addLog('n', G.rjStep ? '💘 Дополнительный ход сделан, связанные фигуры ходят дальше' : '💘 Дополнительный ход сделан, теперь обычный ход');
+            sweepChargers(true); sweepMid();
+            continueTurn();
+            return;
+        }
         // Апокалипсис: зомби сходил вне очереди, обычный ход ещё впереди
         if (ctx.apo) {
             G.cd[col][ctx.cdKey] = cdOf(col, ctx.cdKey);
@@ -3614,7 +3657,7 @@ function executeMove(mv, promo, ctx) {
 
     // Иллюзия: оригинал и двойник ходят вместе, вторая фигура пары обязана сходить следом
     if (ctx.pairSecond) { ctx.tail(); return; }
-    const mate = !skipMate && p.pair && !res.thorn && !res.burned ? (wasGhost ? findOriginal(p.pair) : findGhost(p.pair)) : null;
+    const mate = !skipMate && !ctx.rj && p.pair && !res.thorn && !res.burned ? (wasGhost ? findOriginal(p.pair) : findGhost(p.pair)) : null;
     if (mate) {
         G.forced = [];
         G.sel = null; G.moves = [];
@@ -3726,7 +3769,7 @@ function finishAbility(key, text) {
     G.lastAb[col] = key;
     addLog(col, text);
     if (G.screamed && key !== 'scream') { G.screamed = false; G.archUsed = false; G.ep = null; endTurn(); return; }      // после Скримера любая способность, даже бесплатная (Ритуал), заканчивает ход
-    if (key === 'fenyan' || key === 'ritual' || key === 'bumpuku' || key === 'fog' || key === 'guardian' || key === 'virus' || key === 'charm' || key === 'pact' || FORTUNE_KEYS.includes(key)) { continueTurn(); return; }   // свободное действие: после него обычный ход
+    if (key === 'fenyan' || key === 'ritual' || key === 'bumpuku' || key === 'fog' || key === 'guardian' || key === 'virus' || key === 'charm' || key === 'pact' || key === 'romeo' || key === 'letter' || FORTUNE_KEYS.includes(key)) { continueTurn(); return; }   // свободное действие: после него обычный ход
     G.ep = null;
     if (key === 'scream' && G.hero[col] !== 'architect') {      // после Скримера обязательно нужна другая способность; ходить фигурой нельзя, нет способностей: ход пропускается
         G.archUsed = true; G.screamed = true;
@@ -3763,6 +3806,7 @@ function useAbility(key, r, c, ref) {
         if (target.lie) revealLie(r, c);
         if (target.hare && Number.isFinite(target.hare.left)) revertHare(r, c, target);      // временный заяц (от Ассистента) это дебафф и снимается; постоянный заяц из редактора остаётся
         if (target.chg) addLog('n', `🔋 Очищение снимает заряд с робота на ${sqName(r, c)}`);
+        if ((target.charm | 0) >= CONFIG.charmFull) { delete target.charm; addLog('n', `✴️ Очищение снимает готовое очарование с ${pieceSym(target)} на ${sqName(r, c)}`); }      // очарование ниже 99% Очищение не берёт
         if (target.hypno && target.orig) target.c = target.orig;            // гипноз тоже снимается
         if (target.cap > 0) addLog('n', `🤡 Колпак слетел с ${pieceSym(target)} на ${sqName(r, c)} (Очищение)`);
         ['cap', 'capBy', 'betray', 'scared', 'scaredT', 'zombie', 'shield', 'altruist', 'preds', 'sup', 'lure', 'hypno', 'orig', 'fresh', 'bomb', 'bombBy', 'invis', 'phase', 'x', 'chg', 'onChg', 'warded'].forEach(f => { delete target[f]; });
@@ -3875,7 +3919,7 @@ function useAbility(key, r, c, ref) {
         text = `${A.icon} ${A.name}: ${pieceSym(target)} на ${sqName(r, c)} стала невидимой`;
         if (ANIM.board) G.fx.push({ r, c, type: 'smoke', only: col }); else G.fx.push({ r, c, type: 'ghost' });
         sfx('flute');      // «ту-ду-дуууу»
-    } else if (key === 'freeze' || key === 'hypnosis' || key === 'charm') {
+    } else if (key === 'freeze' || key === 'hypnosis' || key === 'charm' || key === 'letter') {
         if (target.ghost) {
             vanishGhost(r, c, 'это была иллюзия', true);
             text = `${A.icon} ${A.name} по ${sqName(r, c)}: цель оказалась иллюзией и рассеялась`;
@@ -3884,6 +3928,11 @@ function useAbility(key, r, c, ref) {
             text = `${A.icon} ${A.name}: ${pieceSym(target)} ${sqName(r, c)} заморожен на ${CONFIG.freezeTurns} ${plural(CONFIG.freezeTurns)}`;
             G.fx.push({ r, c, type: 'freeze' });
             sfx('freeze');
+        } else if (key === 'letter') {
+            target.letter = col;
+            text = `${A.icon} ${A.name}: ${pieceSym(target)} ${sqName(r, c)} получает письмо (за каждый пропущенный ход очарование +${CONFIG.letterPct}%)`;
+            G.fx.push({ r, c, type: 'hypno' });
+            sfx('hypno');
         } else if (key === 'charm') {
             target.charm = Math.min(100, (target.charm | 0) + CONFIG.charmPct);
             text = `${A.icon} ${A.name}: ${pieceSym(target)} ${sqName(r, c)} очарована на ${target.charm}%`;
@@ -4242,7 +4291,7 @@ function doTimeSlow(k) {
 
 // Можно ли сейчас применить пассивку с кнопкой (Меткий глаз / Кагэватари)
 function canPassive(col, k) {
-    if (G.cd[col][k] > 0 || G.bonus || G.pairStep || G.archUsed) return false;
+    if (G.cd[col][k] > 0 || G.bonus || G.pairStep || G.rjStep || G.archUsed) return false;
     if (G.disabled && G.disabled[col] && G.disabled[col][k] > 0) return false;
     if (k === 'teleport' && blockedByForce(col, k)) return false;
     if (k === 'teleport' && !G.board.some(row => row.some(p => p && p.c === col && !kSafe(p) && !p.ghost))) return false;      // у самурая нет других фигур
@@ -4291,6 +4340,11 @@ function onModeCell(r, c) {
         return;
     }
     if (t === 'assistant') { doAssistant(r, c); return; }
+    if (t === 'romeo') {      // Ромео и Джульетта: сначала своя фигура, потом вражеская
+        if (m.stage === 'piece') { m.a = [r, c]; m.stage = 'second'; m.cells = romeoEnemyCells(G.turn, m.a); G.sel = { r, c }; render(); }
+        else doRomeo(m.a, [r, c]);
+        return;
+    }
     if (t === 'hocus') {
         if (m.stage === 'piece') {
             m.a = [r, c];
@@ -4557,6 +4611,17 @@ function onModeCell(r, c) {
 
 function onCell(r, c) {
     const col = G.turn;
+    if (G.rjStep) {      // Ромео и Джульетта: нужно сходить связанной фигурой (она подсвечена)
+        const st = G.rjStep;
+        if (G.sel) {
+            const mv = G.moves.find(m => m.tr === r && m.tc === c);
+            if (mv) { if (mv.ghostBump) bumpGhost(mv); else if (mv.decoy && !mv.redirect) bumpInvis(mv); else tryMove(mv, { rj: true }); return; }
+        }
+        const q = G.board[r][c];
+        if (q && q.c === col && q.uid && st.uids.includes(q.uid)) { G.sel = { r, c }; G.moves = selectableMoves(r, c); } else { G.sel = null; G.moves = []; }
+        render();
+        return;
+    }
     if (G.pairStep) {                       // иллюзия: нужно сходить второй фигурой пары
         const ps = G.pairStep;
         if (G.sel) {
@@ -4613,7 +4678,7 @@ function onCell(r, c) {
 }
 
 function onAbility(k) {
-    if (G.over || G.bonus || G.pairStep || (G.mode && G.mode.locked)) return;
+    if (G.over || G.bonus || G.pairStep || G.rjStep || (G.mode && G.mode.locked)) return;
     const cur = G.mode ? (G.mode.via ? 'copy' : G.mode.type) : null;
     if (cur === k) { G.mode = null; G.sel = null; G.moves = []; render(); return; }
     if (k === 'copy') {
@@ -4739,7 +4804,7 @@ function updateEndBtn() {
     if (!b) return;
     const arch = G.hero.w === 'architect' || G.hero.b === 'architect';
     b.classList.toggle('hidden', !arch);
-    b.disabled = !(!G.over && G.hero[G.turn] === 'architect' && G.archUsed && !G.check && !G.pendingPromo && !G.pairStep && !(G.mode && G.mode.locked));
+    b.disabled = !(!G.over && G.hero[G.turn] === 'architect' && G.archUsed && !G.check && !G.pendingPromo && !G.pairStep && !G.rjStep && !(G.mode && G.mode.locked));
 }
 
 // Число таймера; если это последний ход эффекта (после него он пропадёт или сработает), число пульсирует красным
@@ -4838,6 +4903,7 @@ function renderBoard() {
                 if (p.zombie) pc += ' zombie';
                 if (p.hypno) pc += ' hypno';
                 if (p.charm > 0) pc += (p.charm >= CONFIG.charmFull ? ' charmed charm-full' : ' charmed');
+                if (G.rjStep && p.uid && p.c === G.turn && G.rjStep.uids.includes(p.uid)) pc += ' rj-must';
                 if (p.lure) pc += ' lured';
                 if (p.ghost && showGhosts && (viewerSide() ? p.c === viewerSide() : true)) pc += ' ghost';
                 if (p.invis) pc += ' invis';
@@ -4870,6 +4936,8 @@ function renderBoard() {
                 if (p.t === 'u' && p.tur) html += `<span class="rb">${p.tur.kind === 'instant' ? '⚡' : '🎯'}</span>`;
                 if (p.hare) html += `<span class="jl">🐇${Number.isFinite(p.hare.left) ? tn(p.hare.left, p.hare.left === 1) : '∞'}</span>`;
                 if (p.charm > 0) html += `<span class="ch">💞${Math.min(100, p.charm)}%</span>`;
+                if (p.letter) html += '<span class="lt">💌</span>';
+                if (p.uid && G.rj && G.rj.some(l => l[0] === p.uid || l[1] === p.uid)) html += '<span class="lk">🔗</span>';
                 if (p.cap > 0 && jesterSees(p.capBy)) html += `<span class="cp">🤡${tn(p.cap, p.cap <= 1)}</span>`;
                 if (p.betray && jesterSees(p.betray)) html += '<span class="bt">🃏</span>';
                 if (p.warded > 0) html += `<span class="wd">✴${tn(p.warded, p.warded === 1)}</span>`;
@@ -4945,7 +5013,7 @@ function panelHTML(col) {
     const ps = PASSIVES[hero.passive];
     const isTurn = G.turn === col && !G.over;
     const active = isTurn && (!NET.on || col === NET.me);      // кнопки доступны только своему игроку
-    const lock = !!(G.bonus || G.pairStep || (G.mode && G.mode.locked) || G.pendingPromo);
+    const lock = !!(G.bonus || G.pairStep || G.rjStep || (G.mode && G.mode.locked) || G.pendingPromo);
     let h = `<div class="panel-head"><span class="hero-icon">${hero.icon}</span>
     <div><div class="pname">${colorName(col)}</div><div class="hname">${hero.name}</div>${panelNick(col)}${rematchBadge(col)}</div>
     ${isTurn ? '<span class="turn-dot">ход</span>' : ''}${clockHTML(col)}${hero.plain ? '' : '<button class="pn-info" data-info title="Описание способностей">i</button>'}</div>`;
@@ -5058,7 +5126,9 @@ function renderStatus() {
 
     let h = 'Выберите фигуру или способность героя.';
     const m = G.mode;
-    if (G.pairStep) {
+    if (G.rjStep) {
+        h = '💘 Ромео и Джульетта: связанная фигура обязана сделать дополнительный ход (она подсвечена). Потом ваш обычный ход.';
+    } else if (G.pairStep) {
         h = '🎭 Оригинал и двойник ходят вместе: теперь сходите второй фигурой пары (кликните на неё).';
     } else if (m) {
         const t = m.type;
@@ -5107,6 +5177,8 @@ function renderStatus() {
         else if (t === 'prediction' || t === 'charlatan') h = '🔮 Выберите фигуру (не короля): она получит предсказание на ' + CONFIG.predTurns + ' ' + plural(CONFIG.predTurns) + '. Враг видит его, но не знает, настоящее оно или нет. Ход не тратится.';
         else if (t === 'unlucky' || t === 'badomen') h = '🍂 Выберите свободную клетку для невидимой ловушки: фигура, вставшая на неё, получит предсказание. Ход не тратится.';
         else if (t === 'openbook') h = '📖 Выберите вражескую фигуру, которой, по-вашему, враг походит следующим ходом. Это тайно и не тратит ход.';
+        else if (t === 'romeo') h = m.stage === 'piece' ? '🌹 Выберите свою фигуру (не короля): её свяжут узами с вражеской.' : '🌹 Выберите вражескую фигуру (не короля): её свяжут узами с вашей. Когда одна из них ходит, другая обязана сделать дополнительный ход.';
+        else if (t === 'letter') h = '💌 Выберите вражескую фигуру (не короля): за каждый её пропущенный ход очарование +' + CONFIG.letterPct + '%, пока она не сходит.';
         else if (t === 'charm') h = '💘 Выберите вражескую фигуру (не короля): она будет очарована на ' + CONFIG.charmPct + '%. Ход не тратится.';
         else if (t === 'tomato') h = '🍅 Нажмите на способность врага в его панели: она отключится на ' + CONFIG.tomatoTurns + ' ходов. Ход не тратится.';
         else if (t === 'kghost') h = 'Король ушёл из-под шаха: выберите клетку, где останется его иллюзия.';
@@ -6762,6 +6834,10 @@ Object.assign(EN, {
     "Мирный пакт": "Peace Pact",
     [PASSIVES.stockholm.desc]: "An enemy piece that checks your king gets +" + CONFIG.stockholmPct + "% charm. When an enemy piece has " + CONFIG.charmFull + "-100% charm, you can spend your turn to convert it to your side: click it twice (not while in check).",
     [ABILITIES.charm.desc]: "Charms an enemy piece (not a king) by " + CONFIG.charmPct + "%. Doesn't cost a turn.",
+    "Ромео и Джульетта": "Romeo and Juliet",
+    "Любовное послание": "Love Letter",
+    [ABILITIES.romeo.desc]: "Bind one of your pieces and one enemy piece with ties (not kings). When one of the bound pieces moves, the other gets a free extra move, and it is mandatory. An extra move doesn't trigger extra moves of other bound pieces, and that piece can't move again this turn. An already bound piece can be bound to another. Doesn't cost a turn.",
+    [ABILITIES.letter.desc]: "An enemy piece (not a king) gets a letter: for every turn it skips, charm +" + CONFIG.letterPct + "%. When the piece moves, the letter disappears. Doesn't cost a turn.",
     [ABILITIES.pact.desc]: "A truce for 1-3 turns of your choice: while it lasts, nobody can capture pieces or give check. It covers your turn and the enemy's turn, and ends after the enemy's move. Doesn't cost a turn, not while in check.",
     ["💘 Выберите вражескую фигуру (не короля): она будет очарована на " + CONFIG.charmPct + "%. Ход не тратится."]: "💘 Choose an enemy piece (not a king): it will be charmed by " + CONFIG.charmPct + "%. Doesn't cost a turn.",
     "Этот герой пока закрыт: он ещё в разработке.": "This hero is closed for now: it is still in development."
@@ -7569,7 +7645,7 @@ function stockholmHit(col) {
 }
 // Можно ли перевести очарованную фигуру на свою сторону (тратит ход, под шахом нельзя)
 function canStockholm(col, r, c) {
-    if (G.over || G.bonus || G.pairStep || G.pendingPromo || (G.forced && G.forced.length) || G.archUsed || G.check) return false;
+    if (G.over || G.bonus || G.pairStep || G.rjStep || G.pendingPromo || (G.forced && G.forced.length) || G.archUsed || G.check) return false;
     const p = G.board[r][c];
     if (!p || p.c === col || G.hero[col] !== 'princess' || p.ghost || p.invis || p.orig || kSafe(p) || (p.charm | 0) < CONFIG.charmFull) return false;
     if (magicProof(G.board, r, c, col, true)) return false;
@@ -7609,6 +7685,61 @@ function syncPactDialog() {
     });
     document.body.appendChild(el);
 }
+
+// ---------- Ромео и Джульетта (Принцесса): связанные узами фигуры ----------
+// Фигура по уникальному номеру: { r, c, p } или null
+function findByUid(u) {
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const p = G.board[r][c]; if (p && p.uid === u) return { r, c, p }; }
+    return null;
+}
+// Какие вражеские фигуры можно связать (с выбранной своей фигурой a, если она задана)
+function romeoEnemyCells(col, a) {
+    const b = G.board, mine = a ? b[a[0]][a[1]] : null, out = [], enemy = other(col);
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+        const q = b[r][c];
+        if (!q || q.c !== enemy || kSafe(q) || q.ghost || q.invis || q.orig || magicProof(b, r, c, col)) continue;
+        if (mine && mine.uid && q.uid && (G.rj || []).some(l => (l[0] === mine.uid && l[1] === q.uid) || (l[0] === q.uid && l[1] === mine.uid))) continue;      // эта пара уже связана
+        out.push([r, c]);
+    }
+    return out;
+}
+function doRomeo(a, b2) {
+    const A = ABILITIES.romeo, p = G.board[a[0]][a[1]], q = G.board[b2[0]][b2[1]];
+    if (!p || !q) { cancelAbilityMode(); return; }
+    if (!G.rj) G.rj = [];
+    G.rj.push([uidOf(p), uidOf(q)]);
+    G.fx.push({ r: a[0], c: a[1], type: 'hypno' }, { r: b2[0], c: b2[1], type: 'hypno' });
+    sfx('hypno');
+    finishAbility('romeo', `${A.icon} ${A.name}: ${pieceSym(p)} ${sqName(a[0], a[1])} и ${pieceSym(q)} ${sqName(b2[0], b2[1])} связаны узами`);
+}
+// Сходила фигура p: её связанные фигуры получат обязательный дополнительный ход в начале хода своей стороны
+function rjTrigger(p) {
+    if (!G.rj || !G.rj.length || p.ghost) return;
+    const id = uidOf(p);
+    if (!G.rjDue) G.rjDue = [];
+    G.rj.forEach(([x, y]) => {
+        const o = x === id ? y : y === id ? x : null;
+        if (o === null) return;
+        const f = findByUid(o);
+        if (f && !f.p.ghost && !G.rjDue.some(d => d.uid === o)) G.rjDue.push({ uid: o, col: f.p.c });
+    });
+}
+// Начало хода стороны c: связанные фигуры, у которых есть ход, обязаны сходить (бесплатно, до обычного хода)
+function rjBegin(c) {
+    G.rjStep = null;
+    if (!G.rjDue || !G.rjDue.length) return;
+    const mine = G.rjDue.filter(d => d.col === c);
+    G.rjDue = G.rjDue.filter(d => d.col !== c);
+    const uids = mine.map(d => d.uid).filter(u => { const f = findByUid(u); return f && f.p.c === c && selectableMoves(f.r, f.c).length; });
+    if (uids.length) { G.rjStep = { uids }; addLog('n', '💘 Ромео и Джульетта: связанная фигура обязана сделать дополнительный ход'); }
+}
+// Фигура, которая уже сделала дополнительный ход, на этом ходу больше не ходит
+const _pseudoMovesRJ = pseudoMoves;
+pseudoMoves = function (b, r, c) {
+    const p = b[r][c];
+    if (p && p.rjLock && typeof G !== 'undefined' && G && p.c === G.turn) return [];
+    return _pseudoMovesRJ(b, r, c);
+};
 
 // Фигура в колпаке не рубит и не создаёт шахи
 const _pseudoMovesJ = pseudoMoves;
@@ -7659,7 +7790,7 @@ function jesterCells(key, col) {
 
 // Предательство: можно ли сейчас перевести фигуру на свою сторону (ход потратится, король не должен остаться под шахом)
 function canBetray(col, r, c) {
-    if (G.over || G.bonus || G.pairStep || G.pendingPromo || (G.forced && G.forced.length) || G.archUsed) return false;
+    if (G.over || G.bonus || G.pairStep || G.rjStep || G.pendingPromo || (G.forced && G.forced.length) || G.archUsed) return false;
     const p = G.board[r][c];
     if (!p || p.betray !== col || p.c === col || !betrayReady(col)) return false;
     const nb = cloneBoard(G.board);
@@ -12870,6 +13001,13 @@ function botStep() {
     if (G.archUsed && !G.check && !G.pendingPromo) {      // способность без хода уже применена
         if (BOT_LEVELS[BOT.level] && botAbilityPhase(botCtx(), 0, true)) return;      // Архитектор может применить ещё способности в этот же ход
         applyInput({ t: 'end' }); return;
+    }
+    if (G.rjStep) {      // Ромео и Джульетта: связанная фигура обязана сходить, берём лучший ход среди обязательных
+        const low = { depth: Math.min(2, (BOT_LEVELS[BOT.level] || BOT_LEVELS[1]).depth), noise: 0 };
+        let bm = null, bs = -1e9;
+        G.rjStep.uids.forEach(u => { const f = findByUid(u); if (!f || f.p.c !== side) return; selectableMoves(f.r, f.c).forEach(m => { const sc = botScoreMove(m, low, side); if (sc > bs) { bs = sc; bm = m; } }); });
+        if (bm) { applyInput({ t: 'cell', r: bm.fr, c: bm.fc }); applyInput({ t: 'cell', r: bm.tr, c: bm.tc }); return; }
+        G.rjStep = null;
     }
     if (G.pairStep) {      // иллюзия Экстрасенса: нужно сходить второй фигурой пары
         const ps = G.pairStep;
