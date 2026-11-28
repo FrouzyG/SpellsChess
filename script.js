@@ -49,9 +49,11 @@ const CONFIG = {
         blunder: 8, banana: 8, jaws: 8, tomato: 4,       // Шут
         fog: 5, hatch: 6, hocus: 9, assistant: 7,        // Фокусник
         openbook: 2, prediction: 5, charlatan: 2, unlucky: 4, badomen: 2,   // Гадалка
-        assemble: 3, charger: 7, turret: 5, reprogram: 4  // Инженер (сборка робота: 3 + надбавки за выбранные улучшения)
+        assemble: 3, charger: 7, turret: 5, reprogram: 4,  // Инженер (сборка робота: 3 + надбавки за выбранные улучшения)
+        charm: 6, pact: 9         // Принцесса
     },
     startCooldown: 3,        // с какой перезарядкой стартуют все способности в начале партии
+    charmPct: 33, stockholmPct: 10, charmFull: 99,      // Принцесса: очарование от способности, от шаха, и с какого процента можно перевести фигуру на свою сторону
     scaredPawnTurns: 3,      // сколько ходов своей стороны пешка остаётся напуганной (если не сходит раньше)
     timePassiveCostsTurn: false,   // true: пассивка Повелителя времени тратит ход
     predTurns: 3,            // Гадалка: за сколько своих ходов должна сходить фигура с предсказанием, иначе (если оно настоящее) умрёт
@@ -527,9 +529,10 @@ Object.assign(ABILITIES, {
 });
 HEROES.fortune = { icon: '👁️', name: 'Гадалка', tag: 'Предсказания и гадания', passive: 'openbook', abilities: ['prediction', 'charlatan', 'unlucky', 'badomen'] };
 // Принцесса: закрытый герой (пока в разработке). В выборе героев и в коллекции видна, но выбрать её нельзя нигде
-PASSIVES.stockholm = { icon: '💞', name: 'Стокгольмский синдром', desc: 'Пока в разработке.' };
-ABILITIES.charm = { icon: '💘', name: 'Очарование', desc: 'Пока в разработке.' };
-HEROES.princess = { icon: '👸', name: 'Принцесса', tag: 'Скоро в игре', passive: 'stockholm', abilities: ['charm'], closed: true };
+PASSIVES.stockholm = { icon: '💞', name: 'Стокгольмский синдром', desc: 'Вражеская фигура, давшая шах вашему королю, получает +' + CONFIG.stockholmPct + '% очарования. Когда у фигуры врага ' + CONFIG.charmFull + '–100% очарования, можно потратить ход и перевести её на свою сторону: нажмите на неё дважды (под шахом нельзя).' };
+ABILITIES.charm = { icon: '💘', name: 'Очарование', free: true, desc: 'Очаровывает вражескую фигуру (не короля) на ' + CONFIG.charmPct + '%. Ход не тратится.' };
+ABILITIES.pact = { icon: '🕊️', name: 'Мирный пакт', free: true, desc: 'Перемирие на 1–3 хода на ваш выбор: пока оно идёт, никто не может рубить фигуры и ставить шах. Длится ваш ход и ход врага, после хода врага кончается. Ход не тратится, под шахом нельзя.' };
+HEROES.princess = { icon: '👸', name: 'Принцесса', tag: 'Очарование и перемирие', passive: 'stockholm', abilities: ['charm', 'pact'], closed: true };      // closed: пока закрыта, чтобы открыть, уберите closed: true
 // В зеркале Мага настоящая и фальшивая версии выглядят одинаково: название со знаком вопроса и описание настоящей
 // чёрный кот есть не на всех устройствах: если не нарисуется одним значком, берём зеркало
 (function () {
@@ -546,7 +549,7 @@ const mirrorName = k => (FORTUNE_KEYS.includes(k) ? ABILITIES[mirrorShown(k)].na
 
 // Способности, у которых выбор идёт в два шага: сначала фигура, потом клетка
 const ACTIVE_PASSIVES = ['aim', 'teleport', 'timeslow', 'openbook'];
-const NO_TARGET = ['zawarudo', 'misclick'];   // способности без выбора цели: срабатывают сразу по кнопке   // пассивки, у которых есть кнопка и перезарядка
+const NO_TARGET = ['zawarudo', 'misclick', 'pact'];   // способности без выбора цели: срабатывают сразу по кнопке   // пассивки, у которых есть кнопка и перезарядка
 const STAGED = ['hocus', 'lie', 'generator', 'illusion', 'frankenstein', 'rescue', 'confusion', 'apocalypse', 'conveyor', 'portals', 'relocate', 'soulmates', 'banana'];
 
 const other = c => (c === 'w' ? 'b' : 'w');
@@ -2617,6 +2620,16 @@ function abilityCellsRaw(key, col, t, first) {
     } else if (key === 'misclick') {
         const n = HIST.length;
         if (n >= 3 && HIST[n - 1].turn === col && HIST[n - 2].turn === enemy && HIST[n - 3].turn === col) return [[0, 0]];
+    } else if (key === 'pact') {
+        if (G.pact && G.pact.plies > 0) return [];
+        return safeNow ? [[0, 0]] : [];      // под шахом перемирие не нужно: шах и так нельзя было бы поставить
+    } else if (key === 'charm') {
+        for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+            const p = b[r][c];
+            if (!p || p.c !== enemy || kSafe(p) || p.invis || p.orig) continue;
+            if (!p.ghost && ((p.charm | 0) >= 100 || magicProof(b, r, c, col))) continue;      // уже на 100% или защищена от магии
+            cells.push([r, c]);
+        }
     } else if (key === 'timeslow') {
         return findKing(b, col) ? [[0, 0]] : [];
     } else if (key === 'prediction' || key === 'charlatan') {
@@ -2684,7 +2697,7 @@ function abilityAvailable(col, k) {
 }
 
 // Способности Шута, не тратящие ход и не спасающие короля (кожура, помидор): для мата и пата не считаются «действием»
-const NOT_AN_ESCAPE = ['banana', 'tomato', 'fog', 'prediction', 'charlatan', 'unlucky', 'badomen'];
+const NOT_AN_ESCAPE = ['banana', 'tomato', 'fog', 'prediction', 'charlatan', 'unlucky', 'badomen', 'charm', 'pact'];
 function hasAnyAction(col) {
     if (col === G.turn && G.forced && G.forced.length) return true;
     if (anyLegalMove(G.board, col)) return true;
@@ -2967,6 +2980,7 @@ function startTurn() {
 
     // 3. Состояние партии
     const { attacked, latent } = computeState(c);
+    if (attacked && G.hero[c] === 'princess') stockholmHit(c);      // враг дал шах принцессе: очарование +10%
 
     const total = G.board.flat().filter(p => p && !p.ghost).length;
     const canRevive = ['w', 'b'].some(x =>
@@ -2978,6 +2992,10 @@ function startTurn() {
         G.over = wiped.length === 2
             ? { winner: null, title: 'Ничья', text: 'На доске не осталось фигур.' }
             : { winner: other(wiped[0]), title: 'Победа!', text: `${colorName(other(wiped[0]))} срубили все фигуры соперника.` };
+    } else if (G.pact && G.pact.plies > 0 && !attacked && !latent && !hasAnyAction(c)) {      // перемирие: ходов без рубки нет, не пат, ход просто пропускается
+        addLog('n', '🕊 Перемирие: у игрока нет ходов без рубки и шаха, ход пропущен');
+        endTurn();
+        return;
     } else if (!hasAnyAction(c)) {
         G.over = (attacked || latent)
             ? { winner: other(c), title: 'Мат!', text: `${colorName(other(c))} побеждают.` }
@@ -3006,6 +3024,11 @@ function continueTurn() {
     }
     const can = G.bonus ? hasBonusMove(c) : hasAnyAction(c);
     if (!can) {
+        if (G.pact && G.pact.plies > 0 && !G.check && !G.bonus) {      // перемирие: ходов без рубки нет, ход пропускается
+            addLog('n', '🕊 Перемирие: у игрока нет ходов без рубки и шаха, ход пропущен');
+            endTurn();
+            return;
+        }
         if (G.check) {
             G.over = { winner: other(c), title: 'Мат!', text: `${colorName(other(c))} побеждают.` };
             render(); showGameOver();
@@ -3209,6 +3232,7 @@ function jesterCackle() {
 
 function endTurn() {
     const c = G.turn;
+    if (G.pact && G.pact.plies > 0) { G.pact.plies--; if (G.pact.plies <= 0) { G.pact = null; addLog('n', '🕊 Перемирие закончилось'); } }      // перемирие считается ходами обеих сторон
     if (!G.done) G.done = { w: 0, b: 0 };
     G.done[c]++;
     if (G.done[c] === CONFIG.betrayAfter && G.board.some(row => row.some(q => q && q.betray === other(c)))) { addLog('n', '🃏 Одна из фигур готова предавать'); jesterCackle(); }
@@ -3702,7 +3726,7 @@ function finishAbility(key, text) {
     G.lastAb[col] = key;
     addLog(col, text);
     if (G.screamed && key !== 'scream') { G.screamed = false; G.archUsed = false; G.ep = null; endTurn(); return; }      // после Скримера любая способность, даже бесплатная (Ритуал), заканчивает ход
-    if (key === 'fenyan' || key === 'ritual' || key === 'bumpuku' || key === 'fog' || key === 'guardian' || key === 'virus' || FORTUNE_KEYS.includes(key)) { continueTurn(); return; }   // свободное действие: после него обычный ход
+    if (key === 'fenyan' || key === 'ritual' || key === 'bumpuku' || key === 'fog' || key === 'guardian' || key === 'virus' || key === 'charm' || key === 'pact' || FORTUNE_KEYS.includes(key)) { continueTurn(); return; }   // свободное действие: после него обычный ход
     G.ep = null;
     if (key === 'scream' && G.hero[col] !== 'architect') {      // после Скримера обязательно нужна другая способность; ходить фигурой нельзя, нет способностей: ход пропускается
         G.archUsed = true; G.screamed = true;
@@ -3851,7 +3875,7 @@ function useAbility(key, r, c, ref) {
         text = `${A.icon} ${A.name}: ${pieceSym(target)} на ${sqName(r, c)} стала невидимой`;
         if (ANIM.board) G.fx.push({ r, c, type: 'smoke', only: col }); else G.fx.push({ r, c, type: 'ghost' });
         sfx('flute');      // «ту-ду-дуууу»
-    } else if (key === 'freeze' || key === 'hypnosis') {
+    } else if (key === 'freeze' || key === 'hypnosis' || key === 'charm') {
         if (target.ghost) {
             vanishGhost(r, c, 'это была иллюзия', true);
             text = `${A.icon} ${A.name} по ${sqName(r, c)}: цель оказалась иллюзией и рассеялась`;
@@ -3860,6 +3884,11 @@ function useAbility(key, r, c, ref) {
             text = `${A.icon} ${A.name}: ${pieceSym(target)} ${sqName(r, c)} заморожен на ${CONFIG.freezeTurns} ${plural(CONFIG.freezeTurns)}`;
             G.fx.push({ r, c, type: 'freeze' });
             sfx('freeze');
+        } else if (key === 'charm') {
+            target.charm = Math.min(100, (target.charm | 0) + CONFIG.charmPct);
+            text = `${A.icon} ${A.name}: ${pieceSym(target)} ${sqName(r, c)} очарована на ${target.charm}%`;
+            G.fx.push({ r, c, type: 'hypno' });
+            sfx('hypno');
         } else {
             target.orig = target.c; target.c = col;
             target.hypno = CONFIG.hypnoTurns; target.fresh = true;
@@ -4163,6 +4192,9 @@ function instantAbility(k, via) {
         sfx('rewind');
         addLog(col, `${ABILITIES.misclick.icon} Мисклик! Время отмотано: отменены ход противника и ваш предыдущий ход`);
         computeState(col);
+        render();
+    } else if (k === 'pact') {      // свиток: на сколько ходов перемирие выбирает игрок
+        G.mode = { type: 'pact', cells: [], via };
         render();
     }
 }
@@ -4562,6 +4594,12 @@ function onCell(r, c) {
         }
     }
     const p = G.board[r][c];
+    if (p && p.c !== col && G.hero[col] === 'princess' && (p.charm | 0) >= CONFIG.charmFull && !p.ghost && !p.invis) {      // Стокгольмский синдром: двойной клик переводит её на нашу сторону
+        if (G.sel && G.sel.r === r && G.sel.c === c) { doStockholm(r, c); return; }
+        if (canStockholm(col, r, c)) { G.sel = { r, c }; G.moves = []; } else { G.sel = null; G.moves = []; }
+        render();
+        return;
+    }
     if (p && p.betray === col && p.c !== col && !p.ghost && !p.invis && betrayReady(col)) {      // Предательство: двойной клик переводит фигуру на сторону Шута (тратит ход)
         if (G.sel && G.sel.r === r && G.sel.c === c) { doBetray(r, c); return; }
         if (canBetray(col, r, c)) { G.sel = { r, c }; G.moves = []; } else { G.sel = null; G.moves = []; }
@@ -4624,6 +4662,7 @@ function applyInput(m) {
         case 'esc': cancelAll(); break;
         case 'eng': engInput(m); break;
         case 'eureka': doEureka(m.k); break;
+        case 'pact': doPact(m.n); break;
     }
 }
 
@@ -4689,6 +4728,7 @@ function render() {
     renderBoard();
     renderStatus();
     renderLog();
+    syncPactDialog();
 }
 
 function updateEndBtn() {
@@ -4797,6 +4837,7 @@ function renderBoard() {
                 if (p.snared > 0) pc += ' snared';
                 if (p.zombie) pc += ' zombie';
                 if (p.hypno) pc += ' hypno';
+                if (p.charm > 0) pc += (p.charm >= CONFIG.charmFull ? ' charmed charm-full' : ' charmed');
                 if (p.lure) pc += ' lured';
                 if (p.ghost && showGhosts && (viewerSide() ? p.c === viewerSide() : true)) pc += ' ghost';
                 if (p.invis) pc += ' invis';
@@ -4828,6 +4869,7 @@ function renderBoard() {
                 if (p.t === 'x' && p.chg > 0) html += '<span class="chg">🔋</span>';
                 if (p.t === 'u' && p.tur) html += `<span class="rb">${p.tur.kind === 'instant' ? '⚡' : '🎯'}</span>`;
                 if (p.hare) html += `<span class="jl">🐇${Number.isFinite(p.hare.left) ? tn(p.hare.left, p.hare.left === 1) : '∞'}</span>`;
+                if (p.charm > 0) html += `<span class="ch">💞${Math.min(100, p.charm)}%</span>`;
                 if (p.cap > 0 && jesterSees(p.capBy)) html += `<span class="cp">🤡${tn(p.cap, p.cap <= 1)}</span>`;
                 if (p.betray && jesterSees(p.betray)) html += '<span class="bt">🃏</span>';
                 if (p.warded > 0) html += `<span class="wd">✴${tn(p.warded, p.warded === 1)}</span>`;
@@ -4907,6 +4949,7 @@ function panelHTML(col) {
     let h = `<div class="panel-head"><span class="hero-icon">${hero.icon}</span>
     <div><div class="pname">${colorName(col)}</div><div class="hname">${hero.name}</div>${panelNick(col)}${rematchBadge(col)}</div>
     ${isTurn ? '<span class="turn-dot">ход</span>' : ''}${clockHTML(col)}${hero.plain ? '' : '<button class="pn-info" data-info title="Описание способностей">i</button>'}</div>`;
+    if (G.pact && G.pact.plies > 0) h += `<div class="pact-note">🕊 ${L('Перемирие', 'Truce')}: ${L('ещё', 'for')} ${Math.ceil(G.pact.plies / 2)} ${plural(Math.ceil(G.pact.plies / 2))}</div>`;
     h += hero.plain ? '<div class="abilities">' : `<div class="passive" title="${ps.desc}"><span>${ps.icon}</span> Особая сила: <b>${ps.name}</b>${hero.passive === 'eureka' ? '<i class="free-dot" title="Не тратит ход"></i>' : ''}${hero.passive === 'eureka' && !eurekaReady(col) ? ' (' + L('КД ', 'CD ') + eurekaLeft(col) + ')' : ''}</div>${hero.passive === 'openbook' && NET.on && col === NET.me ? `<button class="peek-toggle${PEEK_ON ? ' on' : ''}" data-peek title="Показывать ли вам, как враг выбирает фигуры и способности">👁 Намерения врага: ${PEEK_ON ? 'вкл' : 'выкл'}</button>` : ''}<div class="abilities">`;
 
     const slowMode = !G.over && G.mode && G.mode.type === 'timeslow' && col !== G.turn && isActor();
@@ -5064,6 +5107,7 @@ function renderStatus() {
         else if (t === 'prediction' || t === 'charlatan') h = '🔮 Выберите фигуру (не короля): она получит предсказание на ' + CONFIG.predTurns + ' ' + plural(CONFIG.predTurns) + '. Враг видит его, но не знает, настоящее оно или нет. Ход не тратится.';
         else if (t === 'unlucky' || t === 'badomen') h = '🍂 Выберите свободную клетку для невидимой ловушки: фигура, вставшая на неё, получит предсказание. Ход не тратится.';
         else if (t === 'openbook') h = '📖 Выберите вражескую фигуру, которой, по-вашему, враг походит следующим ходом. Это тайно и не тратит ход.';
+        else if (t === 'charm') h = '💘 Выберите вражескую фигуру (не короля): она будет очарована на ' + CONFIG.charmPct + '%. Ход не тратится.';
         else if (t === 'tomato') h = '🍅 Нажмите на способность врага в его панели: она отключится на ' + CONFIG.tomatoTurns + ' ходов. Ход не тратится.';
         else if (t === 'kghost') h = 'Король ушёл из-под шаха: выберите клетку, где останется его иллюзия.';
         else if (t === 'fog') h = '🌫️ Выберите центр дымовой завесы 3×3 (любая клетка). Ход не тратится.';
@@ -6712,10 +6756,15 @@ Object.assign(EN, {
 // Принцесса: английский перевод
 Object.assign(EN, {
     "Принцесса": "Princess",
-    "Скоро в игре": "Coming soon",
+    "Очарование и перемирие": "Charm and truce",
     "Стокгольмский синдром": "Stockholm Syndrome",
     "Очарование": "Charm",
-    "Пока в разработке.": "Coming soon."
+    "Мирный пакт": "Peace Pact",
+    [PASSIVES.stockholm.desc]: "An enemy piece that checks your king gets +" + CONFIG.stockholmPct + "% charm. When an enemy piece has " + CONFIG.charmFull + "-100% charm, you can spend your turn to convert it to your side: click it twice (not while in check).",
+    [ABILITIES.charm.desc]: "Charms an enemy piece (not a king) by " + CONFIG.charmPct + "%. Doesn't cost a turn.",
+    [ABILITIES.pact.desc]: "A truce for 1-3 turns of your choice: while it lasts, nobody can capture pieces or give check. It covers your turn and the enemy's turn, and ends after the enemy's move. Doesn't cost a turn, not while in check.",
+    ["💘 Выберите вражескую фигуру (не короля): она будет очарована на " + CONFIG.charmPct + "%. Ход не тратится."]: "💘 Choose an enemy piece (not a king): it will be charmed by " + CONFIG.charmPct + "%. Doesn't cost a turn.",
+    "Этот герой пока закрыт: он ещё в разработке.": "This hero is closed for now: it is still in development."
 });
 
 // Гадалка: английский перевод
@@ -7479,6 +7528,87 @@ const jesterSees = side => !!side && showTraps && (viewerSide() ? side === viewe
 const asJester = (p, col, fn) => fn();      // предательской фигурой ходить нельзя: её можно только перевести на свою сторону
 const _selectableMovesJ = selectableMoves;
 selectableMoves = function (r, c) { return asJester(G.board[r][c], G.turn, () => _selectableMovesJ(r, c)); };
+
+// ---------- Принцесса ----------
+// Мирный пакт: игрок выбрал число ходов, перемирие идёт его ход и ход врага (по 2 хода на каждый выбранный)
+function doPact(n) {
+    const m = G.mode;
+    if (!m || m.type !== 'pact' || !(n >= 1 && n <= 3)) return;
+    if (G.pact && G.pact.plies > 0) { cancelAbilityMode(); return; }
+    const A = ABILITIES.pact;
+    G.pact = { by: G.turn, plies: n * 2 };
+    sfx('choir');
+    finishAbility('pact', `${A.icon} ${A.name}: по указанию принцессы между фигурами перемирие на ${n} ${plural(n)} (рубить и ставить шах нельзя)`);
+}
+// Во время перемирия фигуры не рубят и не создают шахи (как фигура в колпаке)
+const _pseudoMovesPact = pseudoMoves;
+pseudoMoves = function (b, r, c) {
+    const mv = _pseudoMovesPact(b, r, c);
+    if (typeof G === 'undefined' || !G || !G.pact || !(G.pact.plies > 0)) return mv;
+    const p = b[r][c];
+    if (!p) return mv;
+    return mv.filter(m => {
+        if (m.ep) return false;
+        const t = b[m.tr][m.tc];
+        if (t && t.c !== p.c && !t.ghost) return false;
+        return !givesCheck(b, m);
+    });
+};
+// Стокгольмский синдром: враг, давший шах нашему королю, очаровывается на +10%
+function stockholmHit(col) {
+    const kp = findKing(G.board, col);
+    if (!kp) return;
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+        const p = G.board[r][c];
+        if (!p || p.c === col || p.ghost || p.invis || p.t === 'k' || kSafe(p) || magicProof(G.board, r, c, col, true)) continue;
+        if (!attackSquares(G.board, r, c).some(([x, y]) => x === kp[0] && y === kp[1])) continue;
+        p.charm = Math.min(100, (p.charm | 0) + CONFIG.stockholmPct);
+        G.fx.push({ r, c, type: 'hypno' });
+        addLog(col, `${PASSIVES.stockholm.icon} ${PASSIVES.stockholm.name}: ${pieceSym(p)} ${sqName(r, c)} дала шах и очарована на ${p.charm}%`);
+    }
+}
+// Можно ли перевести очарованную фигуру на свою сторону (тратит ход, под шахом нельзя)
+function canStockholm(col, r, c) {
+    if (G.over || G.bonus || G.pairStep || G.pendingPromo || (G.forced && G.forced.length) || G.archUsed || G.check) return false;
+    const p = G.board[r][c];
+    if (!p || p.c === col || G.hero[col] !== 'princess' || p.ghost || p.invis || p.orig || kSafe(p) || (p.charm | 0) < CONFIG.charmFull) return false;
+    if (magicProof(G.board, r, c, col, true)) return false;
+    const nb = cloneBoard(G.board);
+    nb[r][c].c = col;
+    delete nb[r][c].charm;
+    return safeAfter(nb, col);
+}
+function doStockholm(r, c) {
+    const col = G.turn, p = G.board[r][c];
+    if (!p || !canStockholm(col, r, c)) { G.sel = null; G.moves = []; render(); return; }
+    p.c = col; delete p.charm;
+    G.fx.push({ r, c, type: 'hypno' });
+    sfx('hypno');
+    G.last = null; G.sel = null; G.moves = []; G.mode = null; G.ep = null;
+    addLog(col, `${PASSIVES.stockholm.icon} ${PASSIVES.stockholm.name}: ${pieceSym(p)} ${sqName(r, c)} переходит на сторону Принцессы`);
+    endTurn();
+}
+// Свиток Мирного пакта: игрок выбирает, на сколько ходов перемирие
+function syncPactDialog() {
+    if (typeof document === 'undefined') return;
+    const want = !!(G && !G.over && G.mode && G.mode.type === 'pact' && isActor());
+    let el = document.getElementById('pactDlg');
+    if (!want) { if (el) el.remove(); return; }
+    if (el) return;
+    el = document.createElement('div');
+    el.id = 'pactDlg';
+    el.className = 'pact-dlg';
+    el.innerHTML = `<div class="pact-scroll"><div class="pact-title">📜 ${L('Мирный пакт', 'Peace Pact')}</div>`
+        + `<p>${L('По указанию принцессы между фигурами перемирие на', 'By the princess\u2019s decree, the pieces are at peace for')} <b>…</b> ${L('хода. Рубить и ставить шах нельзя.', 'turns. No captures and no checks.')}</p>`
+        + `<div class="pact-btns"><button data-n="1">1 ${L('ход', 'turn')}</button><button data-n="2">2 ${L('хода', 'turns')}</button><button data-n="3">3 ${L('хода', 'turns')}</button></div>`
+        + `<button class="pact-cancel" data-cancel>${L('Отмена', 'Cancel')}</button></div>`;
+    el.addEventListener('click', e => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        if (b.dataset.n) netDo({ t: 'pact', n: +b.dataset.n }); else netDo({ t: 'esc' });
+    });
+    document.body.appendChild(el);
+}
 
 // Фигура в колпаке не рубит и не создаёт шахи
 const _pseudoMovesJ = pseudoMoves;
@@ -11704,10 +11834,11 @@ const BOT_EVAL = {
         if (!ev || !ev.cell || ev.special) return null;
         return { ...ev, v: ev.v - 0.3, kind: ev.kind === 'free' ? 'off' : ev.kind };
     },
-    assemble(ctx, cells) {      // Инженер: собрать робота (ходит вперёд и в стороны, рубит по диагонали вперёд), когда нет угроз
+    assemble(ctx, cells) {      // Инженер: собрать робота (ходит вперёд и в стороны, рубит по диагонали вперёд): это лишняя фигура на поле, берём её, когда нет угроз и нет явно лучшего хода
         const robots = ctx.mine.filter(m => m.p.t === 'x').length;
-        if (robots >= 2 || ctx.real.length || (G.done[ctx.side] || 0) < 4 || !cells.length) return null;
-        return { v: 2.6, kind: 'off', special: 'assemble' };
+        if (robots >= 3 || ctx.real.length || (G.done[ctx.side] || 0) < 2 || !cells.length) return null;
+        const best0 = BOT.curBestS === undefined ? 0 : BOT.curBestS;
+        return { v: 2.7 - 0.7 * robots - best0, kind: 'cmp', special: 'assemble' };      // первый робот берём, если лучший обычный ход не лучше 1,8; каждый следующий строже
     },
     phase(ctx, cells) {      // Прозрачность (Призрак): сделать свою фигуру проницаемой, чтобы наши дальнобойные фигуры ударили сквозь неё
         const base = new Set();
