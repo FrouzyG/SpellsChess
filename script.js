@@ -3255,6 +3255,7 @@ function endTurn() {
     G.board.forEach((row, r) => row.forEach((q, c2) => {
         if (!q) return;
         delete q.rjLock;
+        if (q.letter && q.c === q.letter) delete q.letter;      // фигура перешла на сторону Принцессы (любым способом): письмо ей больше не нужно
         if (q.letter && q.c === c && !q.ghost && !magicProof(G.board, r, c2, q.letter, true)) {      // Любовное послание: пропущенный ход добавляет очарование
             q.charm = Math.min(100, (q.charm | 0) + CONFIG.letterPct);
             addLog('n', `💌 ${pieceSym(q)} ${sqName(r, c2)} пропустила ход: очарование ${q.charm}%`);
@@ -4794,6 +4795,7 @@ function render() {
     renderStatus();
     renderLog();
     syncPactDialog();
+    syncPactScroll();
 }
 
 function updateEndBtn() {
@@ -7657,12 +7659,29 @@ function canStockholm(col, r, c) {
 function doStockholm(r, c) {
     const col = G.turn, p = G.board[r][c];
     if (!p || !canStockholm(col, r, c)) { G.sel = null; G.moves = []; render(); return; }
-    p.c = col; delete p.charm;
+    p.c = col; delete p.charm; delete p.letter;      // переведённая фигура теряет и очарование, и письмо
     G.fx.push({ r, c, type: 'hypno' });
     sfx('hypno');
     G.last = null; G.sel = null; G.moves = []; G.mode = null; G.ep = null;
     addLog(col, `${PASSIVES.stockholm.icon} ${PASSIVES.stockholm.name}: ${pieceSym(p)} ${sqName(r, c)} переходит на сторону Принцессы`);
     endTurn();
+}
+// Свиток над доской: сколько ходов осталось до конца перемирия (виден обоим игрокам)
+function syncPactScroll() {
+    if (typeof document === 'undefined') return;
+    const on = !!(G && !G.over && G.pact && G.pact.plies > 0);
+    let el = document.getElementById('pactScroll');
+    if (!on) { if (el) el.remove(); return; }
+    const left = Math.ceil(G.pact.plies / 2);
+    const html = `<span class="ps-ico">📜</span><span class="ps-txt">${L('Перемирие', 'Truce')}: ${L('осталось', 'left')} <b>${left}</b> ${plural(left)}<small>${L('рубить и ставить шах нельзя; кончается после хода врага', 'no captures or checks; ends after the enemy\u2019s move')}</small></span><span class="ps-ico">📜</span>`;
+    if (!el) {
+        el = document.createElement('div');
+        el.id = 'pactScroll';
+        el.className = 'pact-scroll-bar';
+        const board = document.getElementById('board');
+        if (board && board.parentNode) board.parentNode.insertBefore(el, board); else document.body.appendChild(el);
+    }
+    if (el.innerHTML !== html) el.innerHTML = html;
 }
 // Свиток Мирного пакта: игрок выбирает, на сколько ходов перемирие
 function syncPactDialog() {

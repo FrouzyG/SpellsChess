@@ -8903,3 +8903,39 @@ body.piece-drag {
     border-radius: 50%;
     background: rgba(255, 79, 163, 0.34);
 }
+
+/* свиток над доской: сколько ходов осталось до конца перемирия */
+.pact-scroll-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 6px 12px;
+    color: #4a2a14;
+    text-align: center;
+    background: linear-gradient(180deg, #fbeccb, #f1d9a6);
+    border: 2px solid #b4772f;
+    border-radius: 10px;
+    box-shadow: 0 0 0 2px #ff4fa3, 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+    .pact-scroll-bar .ps-ico {
+        font-size: 22px;
+    }
+
+    .pact-scroll-bar .ps-txt {
+        font-weight: 700;
+        line-height: 1.25;
+    }
+
+    .pact-scroll-bar b {
+        color: #a3205f;
+        font-size: 1.25em;
+    }
+
+    .pact-scroll-bar small {
+        display: block;
+        font-size: 11px;
+        font-weight: 400;
+        opacity: 0.85;
+    }
