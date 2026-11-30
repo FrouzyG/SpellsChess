@@ -4939,7 +4939,7 @@ function renderBoard() {
                 if (p.hare) html += `<span class="jl">🐇${Number.isFinite(p.hare.left) ? tn(p.hare.left, p.hare.left === 1) : '∞'}</span>`;
                 if (p.charm > 0) html += `<span class="ch">💞${Math.min(100, p.charm)}%</span>`;
                 if (p.letter) html += '<span class="lt">💌</span>';
-                if (p.uid && G.rj && G.rj.some(l => l[0] === p.uid || l[1] === p.uid)) html += '<span class="lk">🔗</span>';
+                if (p.uid && G.rj && G.rj.some(l => l[0] === p.uid || l[1] === p.uid)) html += '<span class="lk">💘</span>';
                 if (p.cap > 0 && jesterSees(p.capBy)) html += `<span class="cp">🤡${tn(p.cap, p.cap <= 1)}</span>`;
                 if (p.betray && jesterSees(p.betray)) html += '<span class="bt">🃏</span>';
                 if (p.warded > 0) html += `<span class="wd">✴${tn(p.warded, p.warded === 1)}</span>`;
