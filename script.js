@@ -3252,6 +3252,7 @@ function jesterCackle() {
 function endTurn() {
     const c = G.turn;
     G.rjStep = null;
+    rjPrune();
     G.board.forEach((row, r) => row.forEach((q, c2) => {
         if (!q) return;
         delete q.rjLock;
@@ -7740,12 +7741,24 @@ function rjTrigger(p) {
         const o = x === id ? y : y === id ? x : null;
         if (o === null) return;
         const f = findByUid(o);
-        if (f && !f.p.ghost && !G.rjDue.some(d => d.uid === o)) G.rjDue.push({ uid: o, col: f.p.c });
+        if (f && !f.p.ghost && !G.rjDue.some(d => d.uid === o && d.from === id)) G.rjDue.push({ uid: o, col: f.p.c, from: id });      // from: чья походка дала этот ход (если её срубят, ход сгорает)
     });
 }
 // Начало хода стороны c: связанные фигуры, у которых есть ход, обязаны сходить (бесплатно, до обычного хода)
+// Узы рвутся, если одну из фигур срубили или обе оказались на одной стороне (например, одну переманили); ход, обещанный сорванной связью, сгорает
+function rjPrune() {
+    if (!G.rj || !G.rj.length) { if (G.rjDue) G.rjDue = []; return; }
+    G.rj = G.rj.filter(([x, y]) => {
+        const a = findByUid(x), b = findByUid(y);
+        if (!a || !b) return false;
+        if (a.p.orig === undefined && b.p.orig === undefined && a.p.c === b.p.c) { addLog('n', '💔 Ромео и Джульетта: фигуры оказались на одной стороне, узы разорваны'); return false; }
+        return true;
+    });
+    if (G.rjDue) G.rjDue = G.rjDue.filter(d => G.rj.some(([x, y]) => (x === d.from && y === d.uid) || (y === d.from && x === d.uid)) && findByUid(d.from));
+}
 function rjBegin(c) {
     G.rjStep = null;
+    rjPrune();
     if (!G.rjDue || !G.rjDue.length) return;
     const mine = G.rjDue.filter(d => d.col === c);
     G.rjDue = G.rjDue.filter(d => d.col !== c);
