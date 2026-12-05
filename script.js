@@ -40,7 +40,7 @@ const CONFIG = {
         conveyor: 5, portals: 8, relocate: 3,        // Архитектор
         shomen: 9, fukashi: 7, fenyan: 6,            // Самурай
         teleport: 10,                                // пассивка Самурая «Кагэватари»
-        phase: 4, soulmates: 7, scream: 8,           // Призрак
+        phase: 4, soulmates: 6, scream: 8,           // Призрак
         zawarudo: 13, misclick: 15, superposition: 6,  // Повелитель времени
         groundhog: 10,                               // Ход сурка
         timeslow: 5,                                 // пассивка Повелителя времени
@@ -530,11 +530,14 @@ Object.assign(ABILITIES, {
 HEROES.fortune = { icon: '👁️', name: 'Гадалка', tag: 'Предсказания и гадания', passive: 'openbook', abilities: ['prediction', 'charlatan', 'unlucky', 'badomen'] };
 // Принцесса: закрытый герой (пока в разработке). В выборе героев и в коллекции видна, но выбрать её нельзя нигде
 PASSIVES.stockholm = { icon: '💞', name: 'Стокгольмский синдром', desc: 'Вражеская фигура, давшая шах вашему королю, получает +' + CONFIG.stockholmPct + '% очарования. Когда у фигуры врага ' + CONFIG.charmFull + '–100% очарования, можно потратить ход и перевести её на свою сторону: нажмите на неё дважды (под шахом нельзя).' };
-ABILITIES.charm = { icon: '💘', name: 'Очарование', free: true, desc: 'Очаровывает вражескую фигуру (не короля) на ' + CONFIG.charmPct + '%. Ход не тратится.' };
+ABILITIES.charm = { icon: '💘', name: 'Очарование', desc: 'Очаровывает вражескую фигуру (не короля) на ' + CONFIG.charmPct + '%. Тратит ход.' };
 ABILITIES.pact = { icon: '🕊️', name: 'Мирный пакт', free: true, desc: 'Перемирие на 1–3 хода на ваш выбор: пока оно идёт, никто не может рубить фигуры и ставить шах. Длится ваш ход и ход врага, после хода врага кончается. Ход не тратится, под шахом нельзя.' };
 ABILITIES.romeo = { icon: '🌹', name: 'Ромео и Джульетта', free: true, desc: 'Свяжите узами свою фигуру и вражескую (не королей). Когда одна из связанных фигур ходит, другая получает бесплатный дополнительный ход, и сделать его обязательно. Дополнительный ход не запускает ход у других связанных фигур, и этой фигурой больше нельзя ходить на этом ходу. Уже связанную фигуру можно связать с другой. Ход не тратится.' };
 ABILITIES.letter = { icon: '💌', name: 'Любовное послание', free: true, desc: 'Вражеская фигура (не король) получает письмо: за каждый ход, который она пропустила, очарование +' + CONFIG.letterPct + '%. Когда фигура сходит, письмо пропадает. Ход не тратится.' };
 HEROES.princess = { icon: '👸', name: 'Принцесса', tag: 'Очарование и перемирие', passive: 'stockholm', abilities: ['charm', 'pact', 'romeo', 'letter'] };
+// Жёлтый кружок: способность тратит ход не полностью (после неё можно использовать ещё способность): Скример и все способности Архитектора
+ABILITIES.scream.partial = true;
+HEROES.architect.abilities.forEach(k => { if (!ABILITIES[k].free) ABILITIES[k].partial = true; });
 // В зеркале Мага настоящая и фальшивая версии выглядят одинаково: название со знаком вопроса и описание настоящей
 // чёрный кот есть не на всех устройствах: если не нарисуется одним значком, берём зеркало
 (function () {
@@ -2715,7 +2718,7 @@ function abilityAvailable(col, k) {
 }
 
 // Способности Шута, не тратящие ход и не спасающие короля (кожура, помидор): для мата и пата не считаются «действием»
-const NOT_AN_ESCAPE = ['banana', 'tomato', 'fog', 'prediction', 'charlatan', 'unlucky', 'badomen', 'charm', 'pact', 'romeo', 'letter'];
+const NOT_AN_ESCAPE = ['banana', 'tomato', 'fog', 'prediction', 'charlatan', 'unlucky', 'badomen', 'pact', 'romeo', 'letter'];
 function hasAnyAction(col) {
     if (col === G.turn && G.forced && G.forced.length) return true;
     if (anyLegalMove(G.board, col)) return true;
@@ -3771,7 +3774,7 @@ function finishAbility(key, text) {
     G.lastAb[col] = key;
     addLog(col, text);
     if (G.screamed && key !== 'scream') { G.screamed = false; G.archUsed = false; G.ep = null; endTurn(); return; }      // после Скримера любая способность, даже бесплатная (Ритуал), заканчивает ход
-    if (key === 'fenyan' || key === 'ritual' || key === 'bumpuku' || key === 'fog' || key === 'guardian' || key === 'virus' || key === 'charm' || key === 'pact' || key === 'romeo' || key === 'letter' || FORTUNE_KEYS.includes(key)) { continueTurn(); return; }   // свободное действие: после него обычный ход
+    if (key === 'fenyan' || key === 'ritual' || key === 'bumpuku' || key === 'fog' || key === 'guardian' || key === 'virus' || key === 'pact' || key === 'romeo' || key === 'letter' || FORTUNE_KEYS.includes(key)) { continueTurn(); return; }   // свободное действие: после него обычный ход
     G.ep = null;
     if (key === 'scream' && G.hero[col] !== 'architect') {      // после Скримера обязательно нужна другая способность; ходить фигурой нельзя, нет способностей: ход пропускается
         G.archUsed = true; G.screamed = true;
@@ -5061,7 +5064,7 @@ function panelHTML(col) {
         if (hideCd) sub = 'скрыто';      // применение не должно быть видно по перезарядке
         if (eu) sub = '💡 Эврика?';
         h += `<button class="ab ${on ? 'on' : ''}${offT ? ' tomatoed' : ''}${eu ? ' eureka-ready' : ''}" ${eu ? `data-eureka="${k}"` : `data-ab="${k}" ${can || on ? '' : 'disabled'}`} title="${abilityDescCd(k, col)}">
-      <span class="ab-icon">${a.icon}</span><span class="ab-name">${a.name}${a.free ? '<i class="free-dot" title="Не тратит ход"></i>' : ''}</span><span class="ab-cd">${sub}</span>${(cd > 0 && !hideCd) ? `<span class="cd-badge">⏳${cd}</span>` : ''}${offT ? `<span class="tm-badge">🍅${tn(offT, offT === 1)}</span>` : ''}</button>`;
+      <span class="ab-icon">${a.icon}</span><span class="ab-name">${a.name}${a.free ? '<i class="free-dot" title="Не тратит ход"></i>' : (a.partial ? PART_DOT : '')}</span><span class="ab-cd">${sub}</span>${(cd > 0 && !hideCd) ? `<span class="cd-badge">⏳${cd}</span>` : ''}${offT ? `<span class="tm-badge">🍅${tn(offT, offT === 1)}</span>` : ''}</button>`;
     });
 
     // Кнопка пассивки (Меткий глаз / Кагэватари): то же, что второй клик по королю
@@ -5182,7 +5185,7 @@ function renderStatus() {
         else if (t === 'openbook') h = '📖 Выберите вражескую фигуру, которой, по-вашему, враг походит следующим ходом. Это тайно и не тратит ход.';
         else if (t === 'romeo') h = m.stage === 'piece' ? '🌹 Выберите свою фигуру (не короля): её свяжут узами с вражеской.' : '🌹 Выберите вражескую фигуру (не короля): её свяжут узами с вашей. Когда одна из них ходит, другая обязана сделать дополнительный ход.';
         else if (t === 'letter') h = '💌 Выберите вражескую фигуру (не короля): за каждый её пропущенный ход очарование +' + CONFIG.letterPct + '%, пока она не сходит.';
-        else if (t === 'charm') h = '💘 Выберите вражескую фигуру (не короля): она будет очарована на ' + CONFIG.charmPct + '%. Ход не тратится.';
+        else if (t === 'charm') h = '💘 Выберите вражескую фигуру (не короля): она будет очарована на ' + CONFIG.charmPct + '%. Тратит ход.';
         else if (t === 'tomato') h = '🍅 Нажмите на способность врага в его панели: она отключится на ' + CONFIG.tomatoTurns + ' ходов. Ход не тратится.';
         else if (t === 'kghost') h = 'Король ушёл из-под шаха: выберите клетку, где останется его иллюзия.';
         else if (t === 'fog') h = '🌫️ Выберите центр дымовой завесы 3×3 (любая клетка). Ход не тратится.';
@@ -5251,7 +5254,8 @@ const openHeroes = new Set();   // у каких героев раскрыто �
 
 // Зелёный кружок «не тратит ход» (то же правило, что и в панели героя во время партии)
 const FREE_DOT = '<i class="free-dot" title="Не тратит ход"></i>';
-const abFreeDot = k => (ABILITIES[k].free ? FREE_DOT : '');
+const PART_DOT = '<i class="free-dot part-dot" title="Тратит ход не полностью: после неё можно применить ещё способность"></i>';
+const abFreeDot = k => (ABILITIES[k].free ? FREE_DOT : (ABILITIES[k].partial ? PART_DOT : ''));
 const psFreeDot = pk => ((pk === 'aim' || pk === 'openbook' || (pk === 'timeslow' && !CONFIG.timePassiveCostsTurn)) ? FREE_DOT : '');
 
 /* ---------- Замки героев и магические шары ---------- */
@@ -6835,14 +6839,15 @@ Object.assign(EN, {
     "Стокгольмский синдром": "Stockholm Syndrome",
     "Очарование": "Charm",
     "Мирный пакт": "Peace Pact",
+    "Тратит ход не полностью: после неё можно применить ещё способность": "Doesn't use up the whole turn: you can use another ability after it",
     [PASSIVES.stockholm.desc]: "An enemy piece that checks your king gets +" + CONFIG.stockholmPct + "% charm. When an enemy piece has " + CONFIG.charmFull + "-100% charm, you can spend your turn to convert it to your side: click it twice (not while in check).",
-    [ABILITIES.charm.desc]: "Charms an enemy piece (not a king) by " + CONFIG.charmPct + "%. Doesn't cost a turn.",
+    [ABILITIES.charm.desc]: "Charms an enemy piece (not a king) by " + CONFIG.charmPct + "%. Costs a turn.",
     "Ромео и Джульетта": "Romeo and Juliet",
     "Любовное послание": "Love Letter",
     [ABILITIES.romeo.desc]: "Bind one of your pieces and one enemy piece with ties (not kings). When one of the bound pieces moves, the other gets a free extra move, and it is mandatory. An extra move doesn't trigger extra moves of other bound pieces, and that piece can't move again this turn. An already bound piece can be bound to another. Doesn't cost a turn.",
     [ABILITIES.letter.desc]: "An enemy piece (not a king) gets a letter: for every turn it skips, charm +" + CONFIG.letterPct + "%. When the piece moves, the letter disappears. Doesn't cost a turn.",
     [ABILITIES.pact.desc]: "A truce for 1-3 turns of your choice: while it lasts, nobody can capture pieces or give check. It covers your turn and the enemy's turn, and ends after the enemy's move. Doesn't cost a turn, not while in check.",
-    ["💘 Выберите вражескую фигуру (не короля): она будет очарована на " + CONFIG.charmPct + "%. Ход не тратится."]: "💘 Choose an enemy piece (not a king): it will be charmed by " + CONFIG.charmPct + "%. Doesn't cost a turn.",
+    ["💘 Выберите вражескую фигуру (не короля): она будет очарована на " + CONFIG.charmPct + "%. Тратит ход."]: "💘 Choose an enemy piece (not a king): it will be charmed by " + CONFIG.charmPct + "%. Costs a turn.",
     "Этот герой пока закрыт: он ещё в разработке.": "This hero is closed for now: it is still in development."
 });
 

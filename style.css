@@ -8939,3 +8939,9 @@ body.piece-drag {
         font-weight: 400;
         opacity: 0.85;
     }
+
+/* жёлтый кружок: способность тратит ход не полностью (после неё можно использовать ещё способность) */
+.free-dot.part-dot {
+    background: #ffd54a;
+    box-shadow: 0 0 5px #ffd54a;
+}
